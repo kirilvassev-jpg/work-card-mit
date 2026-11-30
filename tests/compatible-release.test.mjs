@@ -57,12 +57,13 @@ test('existing mechanic login, original auth, manifest and assets are preserved 
     const baseline=await readFile(new URL('../compat/baseline/'+file,import.meta.url));
     if(file==='index.html'){
       const rendered=legacy(file);
-      assert.ok(rendered.includes('await WC_REQUEST_PLAN.init('));
+      assert.ok(rendered.includes('WC_DRAFTS.init()'));
+      assert.doesNotMatch(rendered,/WC_REQUEST_PLAN|workRequestPlan|request-plan\.mjs/);
       assert.ok(rendered.includes('await WC_LEGACY_SUBMIT.submit(API_URL,pending)'));
       assert.ok(rendered.includes('legacyDrafts:true'));
     }else if(pages.includes(file)){
       const rendered=legacy(file).replace('<script src="'+release.metadata.prefix+'office-bridge.js"></script>\n','').replace('<script src="'+release.metadata.prefix+'shared/safe-render.js"></script>\n','');
-      if(file==='login.html')assert.equal(rendered.replace(release.metadata.prefix+'vendor/msal-browser-2.38.0/msal-browser.min.js','https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js'),baseline.toString('utf8'),file);
+      if(file==='login.html')assert.equal(rendered.replace(release.metadata.prefix+'vendor/msal-browser-2.38.0/msal-browser.min.js','https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js').replaceAll("case 'manager': window.location.href = 'history.html#requests';","case 'manager': window.location.href = 'assign.html';"),baseline.toString('utf8'),file);
       else {
         assert.match(rendered,/api-proxy['"]/);
         assert.doesNotMatch(rendered,/api-proxy-v2/);
@@ -143,7 +144,7 @@ test('office handoff starts Microsoft once and a callback validates the server r
   assert.equal(initial.redirects(),1);assert.equal(initial.session.getItem('wc_office_login_auto'),null);
   assert.equal(initial.session.getItem('wc_office_login_pending'),'1');
   const returned=officeLoginContext({callback:true});await returned.ready();
-  assert.equal(returned.redirects(),0);assert.equal(returned.location.href,'assign.html');
+  assert.equal(returned.redirects(),0);assert.equal(returned.location.href,'history.html#requests');
   assert.equal(returned.session.getItem('wc_office_login_pending'),null);
   assert.equal(returned.session.getItem('workcard_token'),'verified-access');
   await initial.context.selectRole('mechanic');assert.equal(initial.logouts(),1);

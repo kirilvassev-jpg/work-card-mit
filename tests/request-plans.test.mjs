@@ -55,24 +55,28 @@ test('browser/server plan validation is the same and the dashboard artifact cont
   assert.equal(await readFile(new URL('../plan-model.mjs',import.meta.url),'utf8'),await readFile(new URL('../supabase/functions/_shared/plan-model.mjs',import.meta.url),'utf8'));
 });
 
-async function legacyHarness({cancel=false,invalid=false}={}){
+async function legacyHarness({cancel=false,invalid=false,noMaterials=false,pending=null}={}){
   const release=await renderCompatibleRelease(),html=release.files.get(release.metadata.prefix+'legacy/index.html').toString('utf8');
   const source=html.slice(html.indexOf('async function submitForm()'),html.indexOf('function showStatus(msg, type)'));
-  const plan=createPlanSession(record);plan.tasks[0].done=true;plan.materials[0].used=true;plan.materials[0].quantity=invalid?0:10;
+  const manual=vm.runInNewContext((await readFile(new URL('../manual-card.js',import.meta.url),'utf8'))+';window.WC_MANUAL_CARD',{window:{}});
   const values={workDate:'2026-11-17',vehicle:'Машина',regNumber:'ДЕМО',kmHours:'100',client:'Клиент',workHours:'2',otherMaterials:'',kmTraveled:'',workNotes:'Бележка'};
   const writes=[],messages=[];let cleared=0;
-  const context={navigator:{onLine:true},validate:()=>true,confirm:text=>{messages.push(text);return !cancel;},document:{getElementById:id=>({value:values[id]??'',disabled:false,textContent:''}),querySelectorAll:()=>[{dataset:{value:'Механик'}}]},getActivities:()=>['ТО / ППП'],hasTO:()=>true,hasRepair:()=>false,hasMaterials:true,getCheckedValues:()=>[],collectMaterials:()=>[],WC_REQUEST_PLAN:plan,
-    WC_DRAFTS:{save:()=>true,clear:()=>cleared++,legacyPending:()=>null,legacySubmission:(card,materials)=>({card,materials})},
+  const context={navigator:{onLine:true},validate:()=>true,confirm:text=>{messages.push(text);return !cancel;},document:{getElementById:id=>({value:values[id]??'',disabled:false,textContent:''}),querySelectorAll:()=>[{dataset:{value:'Механик'}}]},getActivities:()=>['ТО / ППП'],hasTO:()=>true,hasRepair:()=>false,hasMaterials:!noMaterials,getCheckedValues:()=>[],collectMaterials:()=>[{...oil,quantity:invalid?0:10}],WC_MANUAL_CARD:manual,
+    WC_DRAFTS:{save:()=>true,clear:()=>cleared++,legacyPending:()=>pending,legacySubmission:(card,materials)=>({card,materials})},
     WC_LEGACY_SUBMIT:{submit:async(_,pending)=>{writes.push({table:'work_cards',data:pending.card},{table:'work_card_materials',data:pending.materials});return id;}},
     API_URL:'http://mock.invalid',sessionStorage:{getItem:()=>null,removeItem(){}},resetForm(){},showStatus:()=>{},setTimeout(){},console:{error(){}},window:{_currentRequestId:null}};
   vm.runInNewContext(source,context);await context.submitForm();
   return {writes,messages,cleared};
 }
-test('the preserved mechanic submission reviews first, sends only confirmed actuals, and clears after success',async()=>{
+test('the familiar mechanic form sends only manually entered work/materials and preserves pending retries',async()=>{
   const result=await legacyHarness();
-  assert.equal(result.writes[0].table,'work_cards');assert.match(result.writes[0].data.notes,/Смяна на масло/);assert.doesNotMatch(result.writes[0].data.notes,/Смяна на филтър/);
+  assert.equal(result.writes[0].table,'work_cards');assert.equal(result.writes[0].data.notes,'Бележка');
   assert.equal(result.writes[1].table,'work_card_materials');assert.equal(result.writes[1].data.length,1);assert.equal(result.writes[1].data[0].quantity,10);assert.equal(result.cleared,1);
-  assert.match(result.messages[0],/10 литри/);
+  assert.match(result.messages[0],/Сигурен ли си/);
   assert.equal((await legacyHarness({cancel:true})).writes.length,0);
   assert.equal((await legacyHarness({invalid:true})).writes.length,0);
+  assert.equal((await legacyHarness({noMaterials:true})).writes[1].data.length,0);
+  const pending={card:{...card,notes:'Вече потвърдена дейност',request_id:null},materials:[{...filter,id:'existing-id'}]};
+  const retry=await legacyHarness({pending,invalid:true});
+  assert.deepEqual(retry.writes[0].data,pending.card);assert.deepEqual(retry.writes[1].data,pending.materials);
 });

@@ -3,8 +3,6 @@
 <head>
     <script src="app-config.js"></script>
     <script src="auth.js"></script>
-    <script type="module" src="plan-editor.mjs"></script>
-    <link rel="stylesheet" href="work-plan.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Работни карти — Преглед</title>
@@ -633,6 +631,8 @@
 </div>
 
 <nav id="bottomNav" class="bottom-nav">
+    <a href="requests.html"><span class="nav-icon">📝</span>Нова заявка</a>
+    <a href="assign.html"><span class="nav-icon">📋</span>Разпределяне</a>
     <a href="index.html"><span class="nav-icon">📝</span>Нова карта</a>
     <a href="history.html" class="active"><span class="nav-icon">📊</span>Преглед</a>
     <a href="schedule.html"><span class="nav-icon">📅</span>График</a>
@@ -854,7 +854,8 @@ function showApp() {
     loadAllNomenclatures();
     setDefaultDates();
     loadCards();
-    loadServiceRequests();
+    if (location.hash === '#requests') switchTab('requests');
+    else loadServiceRequests();
 }
 
 function isCoordinator() {
@@ -2314,18 +2315,10 @@ function editRequest(requestId) {
 
     overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
     document.body.appendChild(overlay);
-    const planContainer=document.createElement('section');
-    const saveButton=overlay.querySelector('button[onclick^="saveEditRequest"]');
-    saveButton.before(planContainer);
-    overlay.planEditor=WC_PLAN_EDITOR.mount(planContainer,r);
 }
 
 async function saveEditRequest(requestId) {
-    let plan;
-    try { plan=document.getElementById('editReqOverlay').planEditor.read(); }
-    catch(error) { alert(error.message); return; }
     const updateData = {
-        ...plan,
         description: document.getElementById('editReqDesc').value.trim() || null,
         client_name: document.getElementById('editReqClient').value.trim(),
         client_phone: document.getElementById('editReqPhone').value.trim(),

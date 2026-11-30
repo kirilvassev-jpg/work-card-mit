@@ -59,7 +59,7 @@ test('fresh installation opens every routed page offline without a prior visit t
     const variant=page==='login.html'||role==='mechanic'?'legacy':'office';
     assert.equal(html,text(prefix+variant+'/'+page));
   }
-  for(const file of ['shared/drafts.js','shared/plan-model.mjs','office/plan-editor.mjs','vendor/chartjs-4.4.1/chart.umd.js','vendor/msal-browser-2.38.0/msal-browser.min.js'])assert.equal((await w.fetch(prefix+file)).status,200,file);
+  for(const file of ['shared/drafts.js','shared/manual-card.js','vendor/chartjs-4.4.1/chart.umd.js','vendor/msal-browser-2.38.0/msal-browser.min.js'])assert.equal((await w.fetch(prefix+file)).status,200,file);
 });
 
 test('API calls, credentials, foreign origins and unknown files never enter the offline cache',async()=>{
@@ -76,7 +76,7 @@ test('API calls, credentials, foreign origins and unknown files never enter the 
 });
 
 test('incomplete installation does not activate or discard an existing cache; activation only removes owned caches',async()=>{
-  const failed=worker({missing:prefix+'shared/request-plan.mjs'});failed.stores.set('work-card-v16',new Map());
+  const failed=worker({missing:prefix+'shared/manual-card.js'});failed.stores.set('work-card-v16',new Map());
   await assert.rejects(failed.install(),/Precache failed/);assert.equal(failed.skipped,false);assert.ok(failed.stores.has('work-card-v16'));
   const w=worker();w.stores.set('work-card-v16',new Map());w.stores.set('another-application',new Map());
   await w.install();await w.activate();assert.equal(w.stores.has('work-card-v16'),false);assert.ok(w.stores.has('another-application'));
@@ -96,10 +96,10 @@ test('both variants load local pinned libraries in parser order; office and mech
     const html=text(prefix+variant+'/'+page);
     for(const script of html.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*>/g))assert.ok(!/^https?:\/\//.test(script[1]),page+': '+script[1]);
   }
-  for(const file of ['draft-store.js','drafts.js','plan-model.mjs','request-plan.mjs','work-plan.css']){
+  for(const file of ['draft-store.js','drafts.js','manual-card.js']){
     assert.ok(release.files.has(prefix+'shared/'+file));assert.equal(release.files.has(prefix+'office/'+file),false);
   }
-  assert.match(text(prefix+'office/plan-editor.mjs'),/from '\.\.\/shared\/plan-model.mjs'/);
+  for(const file of ['office/plan-editor.mjs','shared/request-plan.mjs','shared/work-plan.css'])assert.equal(release.files.has(prefix+file),false);
   for(const variant of ['office','legacy'])assert.ok(text(prefix+variant+'/index.html').includes(prefix+'shared/drafts.js'));
   assert.match(text(prefix+'office/auth.js'),/MSAL_SRC: 'compat\/releases\/[0-9a-f]+\/vendor\/msal-browser-2.38.0\/msal-browser.min.js'/);
 });
@@ -122,7 +122,7 @@ test('the audit rejects HTML or module dependencies removed from both editable h
   const run=()=>spawnSync(process.execPath,[audit,root],{encoding:'utf8'});
   await writeFile(path.join(root,'.github/compatible-release-checks.json'),JSON.stringify(manifest));
   const initial=run();assert.equal(initial.status,0,initial.stderr);
-  for(const missing of [prefix+'office/login.js',prefix+'shared/plan-model.mjs']){
+  for(const missing of [prefix+'office/login.js',prefix+'shared/manual-card.js']){
     const changed=structuredClone(manifest);delete changed.releaseHashes[missing];
     const sw=text('sw.js').replace(/const ASSETS=(.*);/,(_,json)=>'const ASSETS='+JSON.stringify(JSON.parse(json).filter(file=>file!==missing))+';');
     changed.releaseHashes['sw.js']=hash(sw);

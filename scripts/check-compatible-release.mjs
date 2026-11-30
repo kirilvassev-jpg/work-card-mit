@@ -18,7 +18,7 @@ for(const file of [...requiredPages,...requiredAssets]){
   assert.match(manifest.baselineGit[file]||'',/^[0-9a-f]{40}$/,'Missing baseline: '+file);
   assert.match(manifest.releaseHashes[file]||'',/^[0-9a-f]{64}$/,'Missing release entry: '+file);
 }
-const shared=['draft-store.js','drafts.js','plan-model.mjs','request-plan.mjs','work-plan.css'];
+const shared=['draft-store.js','drafts.js','manual-card.js'];
 for(const file of [...requiredPages.flatMap(p=>['office/'+p,'legacy/'+p]),'router.js','office-bridge.js','shared/safe-render.js','shared/legacy-submit.js',...shared.map(p=>'shared/'+p),'vendor/chartjs-4.4.1/chart.umd.js','vendor/msal-browser-2.38.0/msal-browser.min.js']){
   assert.match(manifest.releaseHashes[manifest.prefix+file]||'',/^[0-9a-f]{64}$/,'Missing runtime dependency: '+file);
 }

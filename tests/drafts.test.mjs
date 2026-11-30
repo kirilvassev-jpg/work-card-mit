@@ -20,6 +20,7 @@ test('an ambiguous network result survives reload with the same submission key a
   const first=harness();const payload=first.store.submission(card,materials);assert.equal(first.form.inert,true);
   first.listeners.pagehide();
   const restored=harness(first.data);assert.equal(restored.form.inert,true);
+  assert.equal(restored.store.pendingSubmission().submissionId,payload.submissionId);
   assert.equal(restored.store.submission(card,materials).submissionId,payload.submissionId);
   assert.throws(()=>restored.store.submission({...card,work_hours:3},materials),/Предишният опит/);
 });

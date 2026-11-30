@@ -8,8 +8,8 @@ import {compatibleWorkerSource} from './compatible-worker.mjs';
 const root=new URL('../',import.meta.url);
 const baselineRoot=new URL('compat/baseline/',root);
 export const pages=['login.html','requests.html','assign.html','schedule.html','history.html','dashboard.html','index.html','tablet.html'];
-const officeAssets=['app-config.js','auth.js','login.js','plan-editor.mjs','theme.css','ui.js','datepicker.js','Repairs.png','icons/icon-192.png','icons/icon-512.png'];
-const sharedAssets=['draft-store.js','drafts.js','plan-model.mjs','request-plan.mjs','work-plan.css','safe-render.js','legacy-submit.js','pending-cards.js','legacy-resume.js'];
+const officeAssets=['app-config.js','auth.js','login.js','theme.css','ui.js','datepicker.js','Repairs.png','icons/icon-192.png','icons/icon-512.png'];
+const sharedAssets=['draft-store.js','drafts.js','manual-card.js','safe-render.js','legacy-submit.js','pending-cards.js','legacy-resume.js'];
 const vendorSources={'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js':'vendor/chartjs-4.4.1/chart.umd.js','https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js':'vendor/msal-browser-2.38.0/msal-browser.min.js'};
 const apiUrl='https://wcsdjfsohqanxcppcvvk.supabase.co/functions/v1/api-proxy-v2';
 const digest=data=>createHash('sha256').update(data).digest('hex');
@@ -62,16 +62,16 @@ function localLibraries(html,prefix){
 export function legacyWorkCard(source,prefix){
   let html=source.toString('utf8');
   const replace=(before,after)=>{if(html.split(before).length!==2)throw Error('Legacy work card changed; review integration: '+before.slice(0,55));html=html.replace(before,after);};
-  replace('</head>','<link rel="stylesheet" href="'+prefix+'shared/work-plan.css">\n<script>window.WC_CONFIG={storageScope:"https://wcsdjfsohqanxcppcvvk.supabase.co/functions/v1/api-proxy",legacyDrafts:true};</script>\n<script src="'+prefix+'shared/draft-store.js"></script>\n<script src="'+prefix+'shared/drafts.js"></script>\n<script type="module" src="'+prefix+'shared/request-plan.mjs"></script>\n</head>');
-  replace('        checkForRequest();','        checkForRequest();\n        await WC_REQUEST_PLAN.init({apiUrl:API_URL,requestId:window._currentRequestId});\n        WC_DRAFTS.init();');
+  replace('</head>','<script>window.WC_CONFIG={storageScope:"https://wcsdjfsohqanxcppcvvk.supabase.co/functions/v1/api-proxy",legacyDrafts:true};</script>\n<script src="'+prefix+'shared/draft-store.js"></script>\n<script src="'+prefix+'shared/drafts.js"></script>\n<script src="'+prefix+'shared/manual-card.js"></script>\n</head>');
+  replace('        checkForRequest();','        checkForRequest();\n        WC_DRAFTS.init();');
   replace("    if (!confirm('Сигурен ли си, че искаш да запишеш тази работна карта?')) return;",'');
-  replace("        const result = await supabaseInsert('work_cards', cardData);","        const prepared=WC_REQUEST_PLAN.prepare(cardData,hasMaterials?collectMaterials():[]);\n        if(!confirm(WC_REQUEST_PLAN.review(prepared.card,prepared.materials))) return;\n        if(!WC_DRAFTS.save()) throw Error('Черновата не е запазена. Провери паметта на устройството.');\n        const result = await supabaseInsert('work_cards', prepared.card);");
+  replace("        const result = await supabaseInsert('work_cards', cardData);","        const prepared=WC_MANUAL_CARD.prepare(cardData,hasMaterials?collectMaterials():[]);\n        if(!confirm('Сигурен ли си, че искаш да запишеш тази работна карта?')) return;\n        if(!WC_DRAFTS.save()) throw Error('Черновата не е запазена. Провери паметта на устройството.');\n        const result = await supabaseInsert('work_cards', prepared.card);");
   replace('if (hasMaterials) { const materials = collectMaterials();','if (hasMaterials) { const materials = prepared.materials;');
-  replace('        resetForm();','        WC_DRAFTS.clear();\n        WC_REQUEST_PLAN.clear();\n        resetForm();');
+  replace('        resetForm();','        WC_DRAFTS.clear();\n        resetForm();');
   replace('</head>','<script src="'+prefix+'shared/legacy-submit.js"></script>\n</head>');
   replace('</head>','<script src="'+prefix+'shared/pending-cards.js"></script>\n<script src="'+prefix+'shared/legacy-resume.js"></script>\n</head>');
   replace('    if (!validate()) return;','    if (!WC_DRAFTS.legacyPending() && !validate()) return;');
-  replace('        const prepared=WC_REQUEST_PLAN.prepare(cardData,hasMaterials?collectMaterials():[]);','        const resumed=WC_DRAFTS.legacyPending();\n        const prepared=resumed?{card:resumed.card,materials:resumed.materials}:WC_REQUEST_PLAN.prepare(cardData,hasMaterials?collectMaterials():[]);');
+  replace('        const prepared=WC_MANUAL_CARD.prepare(cardData,hasMaterials?collectMaterials():[]);','        const resumed=WC_DRAFTS.legacyPending();\n        const prepared=resumed?{card:resumed.card,materials:resumed.materials}:WC_MANUAL_CARD.prepare(cardData,hasMaterials?collectMaterials():[]);');
   const start=html.indexOf('        const result = await supabaseInsert(\'work_cards\', prepared.card);');
   const end=html.indexOf('        // Карта без заявка, отворена от таблото',start);
   if(start<0||end<0)throw Error('Legacy submit changed; review resume integration');
@@ -91,7 +91,6 @@ export function legacyWorkCard(source,prefix){
         if(e.terminal){
             try{
                 const receipt=WC_DRAFTS.archivePending(e.message);
-                WC_REQUEST_PLAN.clear();
                 sessionStorage.removeItem('workcard_request_id');sessionStorage.removeItem('workcard_request_data');sessionStorage.removeItem('workcard_from_tablet');
                 window._currentRequestId=null;
                 document.getElementById('requestBanner')?.remove();
@@ -137,7 +136,7 @@ export async function renderCompatibleRelease(){
   const files=new Map(legacy);
   for(const page of pages){
     let old=legacy.get(page).toString('utf8');
-    if(page==='login.html')old=old.replace('</body>','<script src="'+prefix+'office-bridge.js"></script>\n</body>');
+    if(page==='login.html')old=old.replaceAll("case 'manager': window.location.href = 'assign.html';", "case 'manager': window.location.href = 'history.html#requests';").replace('</body>','<script src="'+prefix+'office-bridge.js"></script>\n</body>');
     if(page==='index.html')old=legacyWorkCard(old,prefix);
     if(page==='tablet.html')old=old.replace('</head>','<script src="'+prefix+'shared/pending-cards.js"></script>\n<script src="'+prefix+'shared/legacy-resume.js"></script>\n</head>');
     files.set(prefix+'legacy/'+page,Buffer.from(localLibraries(hardenPage(old,prefix),prefix)));
@@ -146,7 +145,6 @@ export async function renderCompatibleRelease(){
   }
   for(const asset of officeAssets){
     let data=modern.get(asset);
-    if(asset==='plan-editor.mjs')data=Buffer.from(data.toString('utf8').replace("from './plan-model.mjs'","from '../shared/plan-model.mjs'"));
     if(asset==='auth.js')data=Buffer.from(localLibraries(data.toString('utf8'),prefix));
     files.set(prefix+'office/'+asset,data);
   }

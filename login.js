@@ -3,7 +3,7 @@ var msalInstance = null;
 function showError(message) { var el = document.getElementById('errorMsg'); el.textContent = message; el.classList.add('show'); }
 function destination(user) {
   ['wc_office_login_pending','wc_office_login_auto','wc_office_login_role'].forEach(function (key) { sessionStorage.removeItem(key); });
-  location.href = ({ mechanic: 'tablet.html', coordinator: 'requests.html', manager: 'assign.html', admin: 'dashboard.html' })[user.role] || 'login.html';
+  location.href = ({ mechanic: 'tablet.html', coordinator: 'requests.html', manager: 'history.html#requests', admin: 'dashboard.html' })[user.role] || 'login.html';
 }
 async function selectRole(role) {
   if (role === 'mechanic' && WC_CONFIG.legacyMechanicLogin) { WC_AUTH.logout(); return; }

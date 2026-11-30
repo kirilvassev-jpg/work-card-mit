@@ -10,7 +10,7 @@
   function snapshot() {
     var values = {};
     fields().forEach(function (el) { values[fieldKey(el)] = /checkbox|radio/.test(el.type) ? el.checked : el.value; });
-    return { values: values, mechanics: Array.from(document.querySelectorAll('#mechanicOptions .ms-option.selected')).map(function (el) { return el.dataset.value; }), hasMaterials: hasMaterials, step: currentStep, submissionId: submissionId, pendingPayload: pendingPayload, legacyPending: legacyPending,requestPlan:window.WC_REQUEST_PLAN?.snapshot() };
+    return { values: values, mechanics: Array.from(document.querySelectorAll('#mechanicOptions .ms-option.selected')).map(function (el) { return el.dataset.value; }), hasMaterials: hasMaterials, step: currentStep, submissionId: submissionId, pendingPayload: pendingPayload, legacyPending: legacyPending };
   }
   function save() {
     if (!store || suspended || cleared) return false;
@@ -31,7 +31,6 @@
       var selected = data.mechanics.includes(el.dataset.value); el.classList.toggle('selected', selected); el.querySelector('input').checked = selected;
     });
     updateMechanicUI(); onActivityChange();
-    window.WC_REQUEST_PLAN?.restore(data.requestPlan);
     if (data.hasMaterials === true || data.hasMaterials === false) toggleMaterials(data.hasMaterials);
     document.querySelectorAll('.material-item').forEach(function (el) { var cb = el.querySelector('input[type="checkbox"]'); el.querySelector('.item-qty').style.display = cb.checked ? 'flex' : 'none'; });
     goStep(data.step || 1, true);
@@ -75,6 +74,7 @@
       return legacyPending;
     },
     legacyPending: function () { return legacyPending; },
+    pendingSubmission: function () { return pendingPayload; },
     archivePending: function (reason) {
       const receipt=WC_PENDING_CARDS.archive(localStorage,draftKey,snapshot(),reason);
       window.WC_DRAFTS.clear();
