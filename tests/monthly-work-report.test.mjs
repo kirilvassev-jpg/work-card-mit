@@ -2,9 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {buildReport, summarizeSnapshot, monthBounds, currentMonth, previousMonth} from '../supabase/functions/monthly-work-report/report.mjs';
+import {buildReport, summarizeSnapshot, monthBounds, currentMonth, previousMonth, quickXorHash} from '../supabase/functions/monthly-work-report/report.mjs';
 import {workbookModel,reportSheets} from '../supabase/functions/monthly-work-report/workbook-model.mjs';
 import {createMonthlyReportHandler} from '../supabase/functions/monthly-work-report/handler.mjs';
+test('SharePoint upload checksums match independently derived Microsoft QuickXorHash vectors',()=>{
+  const vectors=[[0,'AAAAAAAAAAAAAAAAAAAAAAAAAAA='],[1,'AAAAAAAAAAAAAAAAAQAAAAAAAAA='],[3,'YRDDGAAAAAAAAAAAAwAAAAAAAAA='],[160,'/+EGLlnQi0dVs5OErXWhEnz5wg4='],[601,'z0rVUrhMclftJj1osKWH0yosV44='],[65537,'QXB5kWN93cxdszFl0cj0AHeT63Q=']];
+  // The byte-at-a-time implementation is checked against a 160-bit integer reference.
+  for(const [length,expected]of vectors){const bytes=length===3?new TextEncoder().encode('abc'):Uint8Array.from({length},(_,i)=>i%251);assert.equal(quickXorHash(bytes),expected);}
+  assert.notEqual(quickXorHash(new Uint8Array()),quickXorHash(new Uint8Array(1)));
+  const a=new TextEncoder().encode('monthly work cards'),b=a.slice();b[4]^=1;assert.notEqual(quickXorHash(a),quickXorHash(b));
+});
 function fixture() {
   const cards=[
     {id:randomUUID(),work_date:'2026-11-01',mechanic:['Механик 1','Механик 2'],vehicle:'Багер',reg_number:'КА-1',client:'Клиент',activity_type:'ТО / ППП, РЕМОНТ',work_hours:3,repair_description:'Смяна; проверка\nСъс "кавички"',km_traveled:0},
@@ -63,6 +70,7 @@ test('one genuine XLSX contains all nine sheets, source IDs, typed values and ve
   assert.match(parts.get('xl/worksheets/sheet9.xml'),/<c r="E8"[^>]*><f>D8-C8<\/f><v>0<\/v>/);
   const zip=Buffer.from(report.archive.content_base64,'base64');
   assert.equal(zip.length,report.archive.bytes);assert.equal(createHash('sha256').update(zip).digest('hex'),report.archive.sha256);
+  assert.equal(quickXorHash(zip),report.archive.quick_xor_hash);
   assert.equal(report.archive.content_type,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   const next=await buildReport({...s,generated_at:'2026-12-02T05:30:00Z'});assert.equal(next.archive.name,report.archive.name);
 });
@@ -105,7 +113,8 @@ test('the archive flow keeps credentials secure, requires destination configurat
   const flow=JSON.parse(await readFile(new URL('../automation/monthly-work-report.flow.json',import.meta.url),'utf8'));
   const d=flow.definition;
   assert.equal(d.parameters.SyncToken.type,'SecureString');assert.equal(d.parameters.SyncToken.defaultValue,undefined);
-  assert.equal(d.parameters.ArchiveSite.defaultValue,'');assert.equal(d.parameters.ArchiveFolder.defaultValue,'');
+  assert.equal(d.parameters.ArchiveSite.defaultValue,'https://raicommerce.sharepoint.com');
+  assert.equal(d.parameters.ArchiveFolder.defaultValue,'/Shared Documents/Ар Си Техник - Месечни отчети');
   assert.equal(d.triggers.Recurrence.runtimeConfiguration.concurrency.runs,1);assert.equal(d.triggers.Recurrence.recurrence.timeZone,'FLE Standard Time');
   assert.ok(d.actions.Report_HTTP.inputs.uri.endsWith('/monthly-work-report'));
   assert.deepEqual(d.actions.Report_HTTP.runtimeConfiguration.secureData.properties,['inputs','outputs']);
@@ -117,7 +126,14 @@ test('the archive flow keeps credentials secure, requires destination configurat
   const missing=exists.else.actions.Confirmed_not_found;
   assert.equal(missing.expression,"@equals(outputs('Find_archive')?['statusCode'],404)");
   assert.match(missing.actions.Create_archive.inputs.parameters.body,/base64ToBinary/);
-  assert.match(missing.actions.Archive_matches.expression,/Read_archive.*content/);
+  assert.equal(missing.actions.Read_upload_properties.inputs.host.operationId,'HttpRequest');
+  assert.equal(missing.actions.Read_upload_properties.inputs.parameters['parameters/method'],'GET');
+  assert.match(missing.actions.Read_upload_properties.inputs.parameters['parameters/uri'],/GetFileByServerRelativePath.*Properties/);
+  assert.deepEqual(missing.actions.Read_upload_properties.runAfter,{Read_archive:['Succeeded']});
+  assert.deepEqual(missing.actions.Archive_matches.runAfter,{Read_upload_properties:['Succeeded']});
+  assert.match(missing.actions.Archive_matches.expression,/vti_writevalidationtoken/);
+  assert.match(missing.actions.Archive_matches.expression,/not\(empty.*quick_xor_hash/);
+  assert.doesNotMatch(missing.actions.Archive_matches.expression,/Read_archive.*\$content/);
   assert.equal(missing.actions.Archive_matches.else.actions.Archive_verification_failed.inputs.runStatus,'Failed');
   assert.equal(missing.else.actions.Lookup_failed.inputs.runStatus,'Failed');
   assert.match(branch.expression,/schema_version'\],2/);

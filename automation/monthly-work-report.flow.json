@@ -1,17 +1,17 @@
 {
-  "description": "Technical reference for a NEW Power Automate flow producing one XLSX per month. Existing monthly files are skipped; only a confirmed 404 permits creation. Configure destination and secure credential before enabling. Not an import package.",
+  "description": "Monthly XLSX report. Validate original upload using SharePoint vti_writevalidationtoken because Office metadata promotion changes file bytes. Destination configured; confirm the first upload validation before relying on the schedule.",
   "displayName": "Месечен отчет — Ар Си Техник",
   "definition": {
     "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
-    "contentVersion": "2.0.0.0",
+    "contentVersion": "2.1.0.0",
     "parameters": {
       "ArchiveSite": {
         "type": "String",
-        "defaultValue": ""
+        "defaultValue": "https://raicommerce.sharepoint.com"
       },
       "ArchiveFolder": {
         "type": "String",
-        "defaultValue": ""
+        "defaultValue": "/Shared Documents/Ар Си Техник - Месечни отчети"
       },
       "SyncToken": {
         "type": "SecureString"
@@ -182,7 +182,7 @@
                     },
                     "Archive_matches": {
                       "type": "If",
-                      "expression": "@equals(body('Read_archive')?['$content'],body('Report_HTTP')?['archive']?['content_base64'])",
+                      "expression": "@and(not(empty(body('Report_HTTP')?['archive']?['quick_xor_hash'])),equals(coalesce(body('Read_upload_properties')?['vti_writevalidationtoken'],body('Read_upload_properties')?['vti_x005f_writevalidationtoken'],body('Read_upload_properties')?['d']?['vti_writevalidationtoken'],body('Read_upload_properties')?['d']?['vti_x005f_writevalidationtoken'],''),body('Report_HTTP')?['archive']?['quick_xor_hash']))",
                       "actions": {
                         "Verified": {
                           "type": "Compose",
@@ -191,7 +191,9 @@
                             "cards": "@body('Report_HTTP')?['controls']?['cards_count']",
                             "materials": "@body('Report_HTTP')?['controls']?['materials_count']",
                             "work_hours": "@body('Report_HTTP')?['controls']?['work_hours']",
-                            "sha256": "@body('Report_HTTP')?['archive']?['sha256']"
+                            "sha256": "@body('Report_HTTP')?['archive']?['sha256']",
+                            "upload_validation": "sharepoint-preprocessing-quickxor",
+                            "quick_xor_hash": "@body('Report_HTTP')?['archive']?['quick_xor_hash']"
                           },
                           "runAfter": {}
                         }
@@ -209,6 +211,38 @@
                             },
                             "runAfter": {}
                           }
+                        }
+                      },
+                      "runAfter": {
+                        "Read_upload_properties": [
+                          "Succeeded"
+                        ]
+                      }
+                    },
+                    "Read_upload_properties": {
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "HttpRequest"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('ArchiveSite')",
+                          "parameters/method": "GET",
+                          "parameters/uri": "@concat('_api/web/GetFileByServerRelativePath(decodedUrl=''',parameters('ArchiveFolder'),'/',body('Report_HTTP')?['archive']?['name'],''')/Properties')",
+                          "parameters/headers": {
+                            "Accept": "application/json;odata=nometadata"
+                          }
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      },
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs",
+                            "outputs"
+                          ]
                         }
                       },
                       "runAfter": {

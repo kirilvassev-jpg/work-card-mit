@@ -24,6 +24,20 @@ export function previousMonth(now = new Date()) {
 export async function sha256(value) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? encoder.encode(value) : value)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
+// SharePoint's vti_writevalidationtoken records this hash BEFORE Office metadata promotion.
+// QuickXorHash is an upload checksum, not a cryptographic signature; retain SHA-256 too.
+// Algorithm: https://learn.microsoft.com/en-us/onedrive/developer/code-snippets/quickxorhash
+export function quickXorHash(bytes) {
+  const hash=new Uint8Array(20);
+  for(let i=0,position=0;i<bytes.length;i++,position=(position+11)%160){
+    const index=position>>3,shift=position&7;
+    hash[index]^=(bytes[i]<<shift)&255;
+    if(shift)hash[(index+1)%20]^=bytes[i]>>(8-shift);
+  }
+  let length=BigInt(bytes.length);
+  for(let i=12;i<20;i++,length>>=8n)hash[i]^=Number(length&255n);
+  return base64(hash);
+}
 function sortedGroups(groups) {return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label, 'bg'));}
 function addGroup(groups, key, label, card, hours) {
   if (!groups.has(key)) groups.set(key, {label, cards: new Set(), hours: []});
@@ -76,6 +90,6 @@ function base64(value) {
 }
 export async function buildReport(snapshot) {
   const summary=summarizeSnapshot(snapshot),{bytes,model}=buildWorkbook(snapshot,summary);
-  const archive={name:'Ар_Си_Техник_Месечен_отчет_'+snapshot.period+'.xlsx',content_base64:base64(bytes),sha256:await sha256(bytes),bytes:bytes.length,content_type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+  const archive={name:'Ар_Си_Техник_Месечен_отчет_'+snapshot.period+'.xlsx',content_base64:base64(bytes),sha256:await sha256(bytes),quick_xor_hash:quickXorHash(bytes),bytes:bytes.length,content_type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
   return {schema_version:2,period:snapshot.period,source:snapshot.source,complete:true,controls:snapshot.controls,summary,worksheets:model.sheets.map(s=>s.name),archive};
 }
