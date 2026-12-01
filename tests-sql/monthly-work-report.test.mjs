@@ -1,0 +1,35 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const sql=await readFile(new URL('../supabase/manual/08_monthly_work_report.sql',import.meta.url),'utf8');
+test('monthly snapshot includes every row beyond API page limits, uses work_date and leaves source data/grants unchanged',async t=>{
+  const db=new PGlite();t.after(()=>db.close());
+  await db.exec('create role anon;create role authenticated;create role service_role bypassrls;');
+  await db.exec(await readFile(new URL('../supabase/migrations/20261112000100_baseline.sql',import.meta.url),'utf8'));
+  await db.exec('grant select on public.work_cards,public.work_card_materials to service_role;');
+  await db.exec("insert into work_cards(mechanic,work_date,vehicle,reg_number,client,activity_type,has_materials,work_hours,created_at) select array['Механик'],date '2025-11-01','Машина',n::text,'Клиент','РЕМОНТ',true,1.5,timestamptz '2025-12-05' from generate_series(1,1005) n; insert into work_card_materials(work_card_id,category,item_type,quantity,unit) select id,'oil','Масло',2,'литри' from work_cards;insert into work_cards(mechanic,work_date,vehicle,reg_number,client,activity_type,has_materials,work_hours) values(array['Механик'],'2025-10-31','Машина','ИЗВЪН','Клиент','ТО',false,2),(array['Механик'],'2025-12-01','Машина','ИЗВЪН2','Клиент','ТО',false,2);");
+  const grants="select table_name,grantee,privilege_type from information_schema.table_privileges where table_schema='public' order by 1,2,3";
+  const before=(await db.query(grants)).rows;
+  await db.exec(sql);await db.exec(sql);
+  const s=(await db.query("select work_card_monthly_snapshot('2025-11-01') as report")).rows[0].report;
+  assert.equal(s.controls.cards_count,1005);assert.equal(s.cards.length,1005);assert.equal(s.controls.work_hours,1507.5);assert.equal(s.materials.length,1005);
+  assert.equal(s.cards[0].created_at.startsWith('2025-12-05'),true);assert.equal(s.end_exclusive,'2025-12-01');
+  assert.equal((await db.query('select count(*)::int as n from work_cards')).rows[0].n,1007);assert.deepEqual((await db.query(grants)).rows,before);
+  const rights=(await db.query("select has_function_privilege('anon','public.work_card_monthly_snapshot(date)','execute') as anon,has_function_privilege('authenticated','public.work_card_monthly_snapshot(date)','execute') as authenticated,has_function_privilege('service_role','public.work_card_monthly_snapshot(date)','execute') as service")).rows[0];
+  assert.deepEqual(rights,{anon:false,authenticated:false,service:true});
+  await db.exec('set role service_role');
+  assert.equal((await db.query("select work_card_monthly_snapshot('2025-11-01')->'controls'->>'cards_count' as n")).rows[0].n,'1005');
+  await db.exec('reset role;set role anon');
+  await assert.rejects(db.query("select work_card_monthly_snapshot('2025-11-01')"),/permission denied/);
+  await db.exec('reset role');
+  assert.equal((await db.query("select prosecdef from pg_proc where oid='public.work_card_monthly_snapshot(date)'::regprocedure")).rows[0].prosecdef,false);
+  await assert.rejects(db.query("select work_card_monthly_snapshot('2025-11-02')"),/first calendar day/);
+  await assert.rejects(db.query("select work_card_monthly_snapshot(date_trunc('month',current_date)::date)"),/closed months/);
+  const empty=(await db.query("select work_card_monthly_snapshot('2025-09-01') as report")).rows[0].report;assert.deepEqual(empty.cards,[]);assert.equal(empty.controls.work_hours,0);
+});
+test('monthly snapshot preparation refuses to replace an unrelated function',async t=>{
+  const db=new PGlite();t.after(()=>db.close());await db.exec("create function public.work_card_monthly_snapshot(date) returns jsonb language sql as $$select '{}'::jsonb$$");
+  await assert.rejects(db.exec(sql),/unrelated/);await db.exec('rollback;');
+  assert.deepEqual((await db.query("select work_card_monthly_snapshot('2025-11-01') as x")).rows[0].x,{});
+});

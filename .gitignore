@@ -1,6 +1,7 @@
 supabase/.temp/
 node_modules/
 .cache/
+outputs/
 .env
 .env.*
 !.env.example
