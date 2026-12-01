@@ -31,7 +31,7 @@ export function createMonthlyReportHandler(config, deps = {}) {
       if(raw.length>4000000)return json({error:'Отчетът надхвърля допустимия размер. Не е създаден частичен архив.'},413);
       const snapshot=JSON.parse(raw);
       if(snapshot.period!==month)throw Error('Wrong month');
-      return json(await buildReport(snapshot,{includeFiles:false}));
+      return json(await buildReport(snapshot));
     } catch {return json({error:'Неуспешна проверка на данните. Архивът не е създаден.'},502);}
   };
 }

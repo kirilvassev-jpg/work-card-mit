@@ -1,7 +1,7 @@
 supabase/.temp/
 node_modules/
 .cache/
-outputs/monthly-reports/
+outputs/
 .env
 .env.*
 !.env.example

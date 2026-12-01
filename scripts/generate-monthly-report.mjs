@@ -4,7 +4,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {buildReport} from '../supabase/functions/monthly-work-report/report.mjs';
 export async function writeMonthlyReport(snapshot,folder){
   const report=await buildReport(snapshot);await mkdir(folder,{recursive:true});
-  for(const file of [...report.files,report.manifest,report.archive])await writeFile(path.join(folder,file.name),Buffer.from(file.content_base64,'base64'));
+  const file=report.archive;
+  await writeFile(path.join(folder,file.name),Buffer.from(file.content_base64,'base64'));
   return {period:report.period,controls:report.controls,warnings:report.summary.warnings,archive:path.join(folder,report.archive.name),archiveSha256:report.archive.sha256};
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){

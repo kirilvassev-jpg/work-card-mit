@@ -1,4 +1,4 @@
-import {zipFiles} from './zip.mjs';
+import {buildWorkbook} from './xlsx.mjs';
 const encoder = new TextEncoder();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const rounded = value => Number(value.toFixed(8));
@@ -20,15 +20,6 @@ export function currentMonth(now = new Date()) {
 export function previousMonth(now = new Date()) {
   const [year, part] = currentMonth(now).split('-').map(Number);
   return part === 1 ? String(year - 1) + '-12' : String(year) + '-' + String(part - 1).padStart(2, '0');
-}
-export function csv(headers, rows) {
-  const cell = value => {
-    let s = text(value);
-    // Text in CSV must never execute as an Excel formula. Numeric cells remain numeric.
-    if (typeof value !== 'number' && /^[\s\uFEFF]*[=+@-]/.test(s)) s = "'" + s;
-    return '"' + s.replaceAll('"', '""') + '"';
-  };
-  return '\uFEFF' + [headers, ...rows].map(row => row.map(cell).join(';')).join('\r\n') + '\r\n';
 }
 export async function sha256(value) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? encoder.encode(value) : value)), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -83,28 +74,8 @@ function base64(value) {
   for (let offset = 0; offset < bytes.length; offset += 16384) binary += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
   return btoa(binary);
 }
-export async function buildReport(snapshot, {includeFiles=true}={}) {
-  const summary = summarizeSnapshot(snapshot), month = snapshot.period;
-  const number = value => value == null ? '' : numeric(value, 'числово поле');
-  const linked = new Map();
-  for (const item of snapshot.materials) {if (!linked.has(item.work_card_id)) linked.set(item.work_card_id, []);linked.get(item.work_card_id).push(item);}
-  const rawFiles = [
-    ['Работни_карти_' + month + '.csv', csv(['ID карта','Дата на работа','Механици','Машина','Регистрационен / инвентарен номер','Клиент','Вид дейност','Обслужване','Ремонтни системи','Вид ремонт','Извършен ремонт','Човекочасове','Материали','Други материали','Км / мч','Изминати км','Бележки','ID сервизна заявка','Външна услуга','Бележка за външна услуга','Записано на'], snapshot.cards.map(c => [c.id,c.work_date,c.mechanic,c.vehicle,c.reg_number,c.client,c.activity_type,c.services,c.repair_systems,c.repair_type,c.repair_description,number(c.work_hours),(linked.get(c.id) || []).map(m => m.item_type + ' — ' + m.quantity + ' ' + m.unit).join('; '),c.other_materials,c.km_hours,number(c.km_traveled),c.notes,c.request_id,c.external_service ? 'Да' : 'Не',c.external_service_note,c.created_at]))],
-    ['Материали_' + month + '.csv', csv(['ID материал','ID карта','Категория','Наименование','Количество','Мярка'], snapshot.materials.map(m => [m.id,m.work_card_id,m.category,m.item_type,number(m.quantity),m.unit]))],
-    ['Механици_' + month + '.csv', csv(['Механик','Участия в карти','Разпределени човекочасове'], summary.mechanics)],
-    ['Машини_' + month + '.csv', csv(['Машина и номер','Работни карти','Човекочасове'], summary.vehicles)],
-    ['Дейности_' + month + '.csv', csv(['Вид дейност / комбинация','Работни карти','Човекочасове'], summary.activities)],
-    ['Обобщени_материали_' + month + '.csv', csv(['Категория','Наименование','Общо количество','Мярка','Карти с материала'], summary.materials)],
-    ['Обобщение_' + month + '.csv', csv(['Показател','Стойност'], [['Дружество','Ар Си Техник'],['Месец',month],['Работни карти',summary.cardsCount],['Човекочасове',summary.hours],['Машини',summary.vehiclesCount],['Позиции с материали',summary.materialsCount],['Източник','Supabase / work_cards / work_card_materials'],['Период','По work_date; от ' + snapshot.start + ' до ' + snapshot.end_exclusive + ' (краят не се включва)'],['Извлечено на',snapshot.generated_at],['Часова зона','Europe/Sofia'],['Разпределение по механици','Часовете на обща карта се разпределят по равно между посочените механици. Участията в карти могат да надвишават броя карти.'],['Предупреждения',summary.warnings.join('; ') || 'Няма'],['Празен месец',summary.cardsCount === 0 ? 'Да — базата върна 0 работни карти за периода.' : 'Не']])],
-    ['Данни_' + month + '.json', JSON.stringify(snapshot, null, 2) + '\n']
-  ];
-  const files = [];
-  for (const [name, content] of rawFiles) files.push({name,content_base64:base64(content),sha256:await sha256(content),bytes:encoder.encode(content).length,content_type:name.endsWith('.csv') ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8'});
-  const manifest = {schema_version:1,company:'Ар Си Техник',source:snapshot.source,period:month,generated_at:snapshot.generated_at,time_zone:'Europe/Sofia',complete:true,controls:snapshot.controls,card_ids:[...snapshot.cards.map(c => c.id)].sort(),material_ids:[...snapshot.materials.map(m => m.id)].sort(),warnings:summary.warnings,files:files.map(({content_base64,...file}) => file)};
-  const content = JSON.stringify(manifest,null,2) + '\n';
-  const manifestFile={name:'Контрол_' + month + '.json',content_base64:base64(content),sha256:await sha256(content),bytes:encoder.encode(content).length,content_type:'application/json; charset=utf-8'};
-  const zipped=zipFiles([...rawFiles.map(([name,content])=>({name,content})),{name:manifestFile.name,content}],snapshot.generated_at);
-  const checksum=await sha256(zipped),stamp=snapshot.generated_at.replace(/[^0-9]/g,'').slice(0,17);
-  const archive={name:'Ар_Си_Техник_' + month + '_' + stamp + '_' + checksum.slice(0,12) + '.zip',content_base64:base64(zipped),sha256:checksum,bytes:zipped.length,content_type:'application/zip'};
-  return {schema_version:1,period:month,source:snapshot.source,complete:true,controls:snapshot.controls,summary,...(includeFiles?{files,manifest:manifestFile}:{}),archive};
+export async function buildReport(snapshot) {
+  const summary=summarizeSnapshot(snapshot),{bytes,model}=buildWorkbook(snapshot,summary);
+  const archive={name:'Ар_Си_Техник_Месечен_отчет_'+snapshot.period+'.xlsx',content_base64:base64(bytes),sha256:await sha256(bytes),bytes:bytes.length,content_type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+  return {schema_version:2,period:snapshot.period,source:snapshot.source,complete:true,controls:snapshot.controls,summary,worksheets:model.sheets.map(s=>s.name),archive};
 }
