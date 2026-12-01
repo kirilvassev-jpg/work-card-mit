@@ -1,0 +1,79 @@
+{
+  "description": "Technical reference for a NEW Power Automate flow. Configure the approved SharePoint site/folder, existing SharePoint connection and secure sync credential before enabling. Not a Power Automate import package.",
+  "displayName": "Месечен отчет — Ар Си Техник",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "ArchiveSite": {"type": "String", "defaultValue": ""},
+      "ArchiveFolder": {"type": "String", "defaultValue": ""},
+      "SyncToken": {"type": "SecureString"},
+      "$authentication": {"type": "SecureObject", "defaultValue": {}}
+    },
+    "triggers": {
+      "Recurrence": {
+        "type": "Recurrence",
+        "recurrence": {"frequency": "Month", "interval": 1, "startTime": "2027-01-01T06:30:00", "timeZone": "FLE Standard Time"},
+        "runtimeConfiguration": {"concurrency": {"runs": 1}}
+      }
+    },
+    "actions": {
+      "Report_month": {
+        "type": "Compose",
+        "inputs": "@formatDateTime(addToTime(startOfMonth(convertTimeZone(utcNow(),'UTC','FLE Standard Time')),-1,'Month'),'yyyy-MM')",
+        "runAfter": {}
+      },
+      "Report_HTTP": {
+        "type": "Http",
+        "inputs": {
+          "uri": "https://wcsdjfsohqanxcppcvvk.supabase.co/functions/v1/monthly-work-report",
+          "method": "POST",
+          "headers": {"Content-Type": "application/json", "x-sync-token": "@parameters('SyncToken')"},
+          "body": {"month": "@outputs('Report_month')"},
+          "retryPolicy": {"type": "exponential", "count": 4, "interval": "PT1M", "minimumInterval": "PT1M", "maximumInterval": "PT5M"}
+        },
+        "runtimeConfiguration": {"secureData": {"properties": ["inputs", "outputs"]}},
+        "runAfter": {"Report_month": ["Succeeded"]}
+      },
+      "Report_is_complete": {
+        "type": "If",
+        "expression": "@and(equals(body('Report_HTTP')?['complete'],true),equals(body('Report_HTTP')?['source'],'work-card-mit:work_cards'),equals(body('Report_HTTP')?['schema_version'],1),equals(body('Report_HTTP')?['period'],outputs('Report_month')),not(empty(body('Report_HTTP')?['archive']?['content_base64'])),not(empty(parameters('ArchiveSite'))),not(empty(parameters('ArchiveFolder'))))",
+        "actions": {
+          "Create_archive": {
+            "type": "OpenApiConnection",
+            "inputs": {
+              "host": {"apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "connectionName": "shared_sharepointonline", "operationId": "CreateFile"},
+              "parameters": {"dataset": "@parameters('ArchiveSite')", "folderPath": "@parameters('ArchiveFolder')", "name": "@body('Report_HTTP')?['archive']?['name']", "body": "@base64ToBinary(body('Report_HTTP')?['archive']?['content_base64'])"},
+              "authentication": "@parameters('$authentication')"
+            },
+            "runtimeConfiguration": {"secureData": {"properties": ["inputs", "outputs"]}},
+            "runAfter": {}
+          },
+          "Read_archive": {
+            "type": "OpenApiConnection",
+            "inputs": {
+              "host": {"apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline", "connectionName": "shared_sharepointonline", "operationId": "GetFileContent"},
+              "parameters": {"dataset": "@parameters('ArchiveSite')", "id": "@body('Create_archive')?['Id']", "inferContentType": false},
+              "authentication": "@parameters('$authentication')"
+            },
+            "runtimeConfiguration": {"secureData": {"properties": ["inputs", "outputs"]}},
+            "runAfter": {"Create_archive": ["Succeeded"]}
+          },
+          "Archive_matches": {
+            "type": "If",
+            "expression": "@equals(body('Read_archive')?['$content'],body('Report_HTTP')?['archive']?['content_base64'])",
+            "actions": {"Verified": {"type": "Compose", "inputs": {"period": "@body('Report_HTTP')?['period']", "cards": "@body('Report_HTTP')?['controls']?['cards_count']", "materials": "@body('Report_HTTP')?['controls']?['materials_count']", "work_hours": "@body('Report_HTTP')?['controls']?['work_hours']", "sha256": "@body('Report_HTTP')?['archive']?['sha256']"}, "runAfter": {}}},
+            "else": {"actions": {"Archive_verification_failed": {"type": "Terminate", "inputs": {"runStatus": "Failed", "runError": {"code": "ArchiveVerificationFailed", "message": "Прочетеният SharePoint архив не съвпада с генерирания пакет."}}, "runAfter": {}}}},
+            "runAfter": {"Read_archive": ["Succeeded"]}
+          }
+        },
+        "else": {"actions": {"Invalid_report": {"type": "Terminate", "inputs": {"runStatus": "Failed", "runError": {"code": "IncompleteMonthlyReport", "message": "Отчетът или настройките за папката не са потвърдени. Архив не е записан."}}, "runAfter": {}}}},
+        "runAfter": {"Report_HTTP": ["Succeeded"]}
+      }
+    },
+    "outputs": {}
+  },
+  "connectionReferences": {
+    "shared_sharepointonline": {"connectionName": "CONFIGURE_EXISTING_SHAREPOINT_CONNECTION", "source": "Embedded", "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"}
+  }
+}

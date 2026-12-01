@@ -20,3 +20,9 @@ entrypoint = "./functions/api-proxy/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./manual/api-proxy-v2.ts"
+
+# Separate read-only report endpoint authenticated with WORKCARD_SYNC_TOKEN.
+[functions.monthly-work-report]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/monthly-work-report/index.ts"
