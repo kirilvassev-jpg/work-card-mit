@@ -101,7 +101,7 @@
     "compat/releases/c1a331462e4781c2/legacy/index.html": "40a5d49da6fefc18669c78cf9ae8a31c9f5ddea6d217cfa80b68bbf2578fc960",
     "compat/releases/c1a331462e4781c2/legacy/tablet.html": "a7b9ec8c4419c00d60c6f4a0adbd15ee52904ddae8090b2193106fb9b9471d9a",
     "compat/releases/c1a331462e4781c2/router.js": "553f87467c1209c58a396124aecc29108b7c87c7de86a8c5459f4edc631dedd4",
-    "compat/releases/3f9b2d1811fd0f8b/shared/device.js": "be3264b9a0b78d4c0d22744c3f915f2dbdaa741cab090587c78568d5d8794031"
+    "compat/releases/3f9b2d1811fd0f8b/shared/device.js": "2447f32f4ce3e0d348fc0890469e737771c0c46b5f4f6b579abdbefa3f05b8d1"
   },
   "sourceCommit": "332a3b90351254732031fb7cf20005eed62244af",
   "retiredPrefixes": [

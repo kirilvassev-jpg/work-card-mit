@@ -8,8 +8,8 @@
   let asking=null;
   const get=key=>{try{return localStorage.getItem(key);}catch(error){return null;}};
   const isProxy=url=>{try{return new URL(typeof url==='string'?url:url.url||url.href,location.href).pathname===PATH;}catch(error){return false;}};
-  function send(url,options){
-    const headers=new Headers((options||{}).headers||{}),token=get(KEY);
+  function send(url,options,token){
+    const headers=new Headers((options||{}).headers||{});
     if(token)headers.set('x-device-token',token);
     return original(url,Object.assign({},options,{headers:headers}));
   }
@@ -30,7 +30,8 @@
       const cancel=el('button','display:block;width:100%;padding:11px;margin-top:8px;border:0;background:transparent;color:#475569;font-size:14px;','Отказ');cancel.type='button';
       form.append(el('h2','font-size:19px;margin:0 0 6px;','Регистрация на устройството'),el('p','font-size:14px;color:#475569;margin:0 0 16px;','Въвежда се веднъж на 90 дни. Кода го има ръководителят.'),nameLabel,name,codeLabel,code,message,ok,cancel);
       wrap.append(form);document.body.append(wrap);code.focus();
-      const close=value=>{wrap.remove();asking=null;resolve(value);};
+      const abort=new AbortController();let closed=false;
+      const close=value=>{if(closed)return;closed=true;abort.abort();wrap.remove();asking=null;resolve(value);};
       cancel.onclick=()=>{close(false);if(!/login\.html$/.test(location.pathname)){sessionStorage.removeItem('workcard_auth');sessionStorage.removeItem('workcard_role');location.href='login.html';}};
       form.onsubmit=async event=>{
         event.preventDefault();message.textContent='';
@@ -38,11 +39,12 @@
         if(!/^\d{8}$/.test(code.value)){message.textContent='Кодът е 8 цифри.';return;}
         ok.disabled=true;
         try{
-          const response=await original(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register-device',name:name.value.trim(),code:code.value})});
+          const response=await original(url,{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register-device',name:name.value.trim(),code:code.value})});
           const data=await response.json().catch(()=>({}));
+          if(closed)return; // Отказано е, докато чакахме отговор: пропускът не се записва.
           if(response.ok&&data.token){localStorage.setItem(KEY,data.token);localStorage.setItem(NAME,data.name);close(true);return;}
           message.textContent=response.status===423?'Твърде много грешни опити. Опитай след 15 минути.':response.status===401?'Грешно име или код.':'Регистрацията не успя ('+response.status+'). Обади се на ръководителя.';
-        }catch(error){message.textContent='Няма връзка. Опитай отново.';}
+        }catch(error){if(closed)return;message.textContent='Няма връзка. Опитай отново.';}
         code.value='';ok.disabled=false;code.focus();
       };
     });
@@ -50,10 +52,14 @@
   }
   root.fetch=async function(url,options){
     if(!isProxy(url))return original(url,options);
-    const response=await send(url,options);
-    if(response.status!==401)return response;
-    const data=await response.clone().json().catch(()=>({}));
-    if(data.error!=='device_required')return response;
-    return await ask(url)?send(url,options):response;
+    for(let attempt=0;;attempt++){
+      const token=get(KEY),response=await send(url,options,token);
+      if(response.status!==401||attempt===2)return response;
+      const data=await response.clone().json().catch(()=>({}));
+      if(data.error!=='device_required')return response;
+      // Ако междувременно устройството е регистрирано от друга заявка, само повтаряме с новия пропуск.
+      const current=get(KEY);
+      if((!current||current===token)&&!await ask(url))return response;
+    }
   };
 })(globalThis);

@@ -34,7 +34,7 @@
     "supabase/config.toml": "468f697760a5ca39b4dcc916d2d46683d0a4b5e6",
     "supabase/functions/api-proxy/.npmrc": "48c6388638017e4edf6ef0263b42d4425fbb5adc",
     "supabase/functions/api-proxy/deno.json": "db206e8f4672a6a07efdc38f487de0ecfd3dee52",
-    "supabase/functions/api-proxy/index.ts": "c32e7dca6741b65334cf360e364b522c1a786d86",
+    "supabase/functions/api-proxy/index.ts": "2b498d9457d886ba7904a3d7a418e4e82fd375e5",
     "sw.js": "01f682f7582cc955cbf1254b036a21048a8bd6d6",
     "tablet.html": "263c5c46a88d4dccbbf6fb1d6c819e19be7f97aa",
     "theme.css": "a7da2f4a7a861e56fefa259d67b4c4eac6ddb83f",
@@ -97,7 +97,7 @@
     "compat/releases/3f9b2d1811fd0f8b/vendor/manifest.json": "2ba9c67e1c367c1698fec6f2d9dfb36c98b1c51f8f2f0a33693c523a8a293765",
     "compat/releases/3f9b2d1811fd0f8b/router.js": "39471e70fc1e754869bd94e91f766aec889bc8ca134a9947daf5ba7e4a74dec6",
     "compat/releases/3f9b2d1811fd0f8b/office-bridge.js": "6ab0b9f0179ce61c7e9d5cbe72d60b1dc4a0ceaf3fbdd535f74a08f84e3b3dd4",
-    "compat/release.json": "d31c21b8f25042ebad9f6445b382c45bddab01334d4250c7168ec7338c4434f6",
+    "compat/release.json": "7854a94167bd2c82e1447188e20e0a3e15c7106f878881f2dd33c50b71bdec24",
     "compat/releases/c1a331462e4781c2/office/login.html": "153cd9ec5ac4b368382f37e872dbc25fb73795c83f408381f23d81831141643c",
     "compat/releases/c1a331462e4781c2/office/requests.html": "22f6a34f640d1c4af9438ec4a4b57e72215d7cf861a2c89b853fb75c71cdba0f",
     "compat/releases/c1a331462e4781c2/office/assign.html": "ee06fa72ea9415c0a1033d227c354a3eb2c348f07fffdc59faa99b51d8600dac",
@@ -117,6 +117,6 @@
     "compat/releases/c1a331462e4781c2/router.js": "553f87467c1209c58a396124aecc29108b7c87c7de86a8c5459f4edc631dedd4",
     ".github/check-compatible-release.mjs": "803c18d1e33afe286fc8cd87fe3f16bde8ba8d3cf3160f33565e107bfbcb2278",
     ".github/workflows/compatible-release.yml": "98e4a8292e00a7b6a1c73c1f519044f116aff8fe33b323d4bf2a64b3a4bebb10",
-    "compat/releases/3f9b2d1811fd0f8b/shared/device.js": "be3264b9a0b78d4c0d22744c3f915f2dbdaa741cab090587c78568d5d8794031"
+    "compat/releases/3f9b2d1811fd0f8b/shared/device.js": "2447f32f4ce3e0d348fc0890469e737771c0c46b5f4f6b579abdbefa3f05b8d1"
   }
 }
